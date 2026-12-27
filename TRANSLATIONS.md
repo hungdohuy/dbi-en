@@ -1,56 +1,74 @@
-# Community translations / Traducciones comunitarias
+# DBI in English and other languages / Traducciones comunitarias
 
 ## English
 
-[DBIPatcher](https://github.com/rashevskyv/DBIPatcher) provides community
-translations through an external `translation.bin` file. Its language
-dictionaries include English (`en`) and Latin American Spanish (`es419`).
+The official `DBI.nro` is only in Russian and its source code is not public. The
+tool in this repository takes that official file and adds a loader that shows the
+texts from an external file, `translation.bin`. Everything else in DBI works as
+in the official release. These are community translations, not official ones.
 
-The original Russian DBI executable does not load this file. Use a compatible
-DBIPatcher-patched executable. A translated interface is not an official
-English or Spanish DBI release.
+If you do not want to build anything, the
+[DBIPatcher releases](https://github.com/rashevskyv/DBIPatcher/releases) have a
+ready-made `DBI.nro` and `translation_en.bin` made with the same engine (rename
+the second one to `translation.bin`). Use both files from the same release.
 
-1. Obtain a patched executable compatible with your DBI version and the
-   translation format. Do not mix files from unrelated releases.
-2. Place the patched executable at `sdmc:/switch/DBI/DBI.nro`.
-3. Place the selected translation at `sdmc:/switch/DBI/translation.bin`.
-   Keep that exact path and filename; the runtime patch uses this fixed path.
-4. Fully close DBI and reopen it to load the translation.
+### Build DBI in English
 
-To change the translation, close DBI, replace only `translation.bin`, and
-reopen DBI. No language selector or additional launcher is required. To
-return to the original Russian release, restore the original `DBI.nro`.
+You need [Python](https://www.python.org/downloads/) 3.10 or newer.
 
-Keep existing `dbi.config` settings when replacing the executable. Avoid
-leaving duplicate DBI launch entries that could open an older executable.
-Translation dictionary improvements can be contributed to
-[DBIPatcher's CSV files](https://github.com/rashevskyv/DBIPatcher/tree/master/translations).
+1. Download the official `DBI.nro` from the
+   [DBI releases](https://github.com/rashevskyv/dbi/releases). Versions 905, 912,
+   920 and 921 are supported; any other file is rejected.
+2. In the folder of this repository run:
 
-### Additional remote category labels
+   ```
+   python -m pip install -r requirements.txt
+   python tools/build_language.py --nro path/to/DBI.nro
+   ```
 
-The supplementary [English](translations/server-categories/en.csv) and
-[Latin American Spanish](translations/server-categories/es419.csv) CSV files
-cover seven remote directory categories observed with DBI 912. Each has
-14 entries: the labels with and without their numbered prefixes. They retain
-the original capitalization needed for exact dictionary matching.
+3. Copy the contents of `dist/en/` to the root of the SD card. This puts
+   `DBI.nro` and `translation.bin` in `/switch/DBI/`. Your `dbi.config` is not
+   touched.
+4. Close DBI completely and open it again. The version line shows the language,
+   for example `921-en`. If it shows `921-ru`, `translation.bin` was not found or
+   another copy of DBI was started.
 
-These files are **dictionary additions, not complete translations**. Merge
-their `original,translation` rows into the corresponding DBIPatcher language
-CSV, checking for duplicate originals, then rebuild with DBIPatcher's
-`scripts/build_translation_bin.py`. Copy the resulting complete table to
-`sdmc:/switch/DBI/translation.bin` and restart DBI. The existing compatible
-patched NRO can stay in place.
+To go back to Russian, delete `translation.bin`.
 
-The additions were built against DBIPatcher commit
-`65cc1ccdf8bc2552090e69df9c3d06543e740178` and tested with a patched DBI 912.
-Validation preserved all existing dictionary mappings and covered 84 new
-label/path checks plus 452 sampled runtime regression cases per language in
-ARM64 emulation. The Spanish console test covered translated categories,
-opening the expected game list, downloading one item and completing its
-installation. English passed automated checks but has not been tested on
-hardware. This does not establish coverage of every DBI feature or future
-server label. Embedded images and new remote text are not automatically
-translated by the dictionary.
+### Add or change a language
+
+Each `translations/<code>.csv` is one language. English (`en`) is the first.
+DBIPatcher has [CSV files for more languages](https://github.com/rashevskyv/DBIPatcher/tree/master/translations)
+in the same format. (Its Thai also needs special glyphs, which this tool does not
+build.)
+
+1. Copy `translations/en.csv` to `translations/<code>.csv` and translate the
+   `translation` column. Leave the `original` column as it is.
+2. Keep every `{}` field, in the same order; the tool checks this. Keep the `\n`
+   line breaks too.
+3. In the row `{}-{} FW:{}{} SDK:{}` replace `en` with the code of your language.
+4. Build it: `python tools/build_language.py --nro path/to/DBI.nro --lang <code>`
+
+Texts that you leave empty are shown in English. `DBI.nro` is the same for all
+languages, so to switch language on the console replace only `translation.bin`;
+without `--nro` the tool builds just that file.
+
+`translations/server-categories/<code>.csv` has the names of remote directory
+categories, with and without their number. They are added to the language of the
+same code. New names that a server sends later stay in Russian until they are
+added, and so does any text inside images.
+
+Tests: `python -m unittest discover -s tests`
+
+### Where this comes from
+
+- `vendor/dbi_translate/` is [0xroast/dbi-translate](https://github.com/0xroast/dbi-translate)
+  (MIT) with the changes made in [DBIPatcher](https://github.com/rashevskyv/DBIPatcher).
+  See its `LICENSE` and `NOTICE`.
+- `vendor/dbi_translate/`, `tools/patch_dbi.py` and `translations/en.csv` are
+  unmodified copies from DBIPatcher commit
+  `5177fa4f24a2c9c1a22240a53c0e7d157c9ab88d`. To support a new DBI version, copy
+  them again from a newer commit.
 
 ## Español latinoamericano
 
@@ -77,6 +95,12 @@ Conserva tu configuración existente de `dbi.config` al reemplazar el
 ejecutable. Evita dejar accesos duplicados que puedan abrir una versión
 anterior de DBI. Las mejoras a los textos de la interfaz se pueden aportar
 a los [archivos CSV de DBIPatcher](https://github.com/rashevskyv/DBIPatcher/tree/master/translations).
+
+También puedes generarlo con la herramienta de este repositorio: copia
+[`es419.csv`](https://github.com/rashevskyv/DBIPatcher/blob/master/translations/es419.csv)
+en `translations/` y ejecuta
+`python tools/build_language.py --nro DBI.nro --lang es419`. Las categorías
+remotas de abajo se agregan automáticamente.
 
 ### Categorías remotas adicionales
 

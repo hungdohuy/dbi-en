@@ -1,6 +1,6 @@
 # DBI 
 
-**NO ENGLISH VERSION FOR NOW. READ MORE** - https://github.com/rashevskyv/dbi/issues/370
+**The official DBI release is only in Russian** ([details](https://github.com/rashevskyv/dbi/issues/370)). To get it in English, see [DBI in English and other languages](TRANSLATIONS.md).
 
 ![Github latest downloads](https://img.shields.io/github/downloads/rashevskyv/dbi/total.svg)
 
@@ -8,7 +8,7 @@ This guide is based on [Brikachu's work](https://4pda.to/forum/index.php?showtop
 
 [РУССКИЙ / Russian guide](README_RU.md)
 
-[Community translations / Traducciones comunitarias](TRANSLATIONS.md)
+[DBI in English and other languages / DBI en otros idiomas](TRANSLATIONS.md)
 
 The ultimate solution to install `NSP`, `NSZ`, `XCI` and `XCZ` and work with Nintendo Switch. Supports installation over MTP, USB, http (from your personal server), external USB and more. Support for viewing images in `jpg`, `png` and `psd` formats. Support for working with `zip` and `rar` archives, as well as with `cbr`/`cbz` containers. Support for text files, plain text view and hex view. Can be used as a file manager (copy, move, delete files and folders, create folders). Work with saves (including backup and restore) and much more.
 
@@ -59,43 +59,23 @@ The ultimate solution to install `NSP`, `NSZ`, `XCI` and `XCZ` and work with Nin
    1. [Color codes](#color-codes)
 1. [dbi.config](#dbiconfig)
 1. [Other options](#other-options)
-      * [Mounting the content of installed titles via MTP](#монтирование-содержимого-установленных-игр-по-mtp)
-      * [Backup and Restore Saves via MTP](#бекап-и-восстановление-сохранений-по-mtp)
-      * [Using DBI to Install Mods](#использование-dbi-для-установки-модификаций)
+      * [Mounting the content of installed titles via MTP](#mounting-the-content-of-installed-titles-via-mtp)
+      * [Backup and Restore Saves via MTP](#backup-and-restore-saves-via-mtp)
+      * [Using DBI to Install Mods](#using-dbi-to-install-mods)
       * [USB 3.0](#usb-30)
-      * [Restoring clean user saves from backup](#восстановление-бекапа-чистых-пользовательских-сохранений)
+      * [Restoring clean user saves from backup](#restoring-clean-user-saves-from-backup)
       * [Set picture as avatar](#set-picture-as-avatar)
       * [Editing and Viewing Files](#editing-and-viewing-files)
 1. [Acknowledgements](#acknowledgements)
 
 ## Installation 
 
-<<<<<<< HEAD
-Поместите `dbi.nro` и `dbi.config` в папку `sdmc:/switch/DBI/` на вашей каре памяти. Запускайте из режима апплета (через альбомы), или из режима тайтла с помощью Homebrew Launcher, или игры.
-=======
 Copy `dbi.nro` and `dbi.config` to your SD card at `sdmc:/switch/DBI/` DBI can be then be launched in either applet mode (from Album) or application mode (title override), however it is primarily designed to be used in applet mode. 
->>>>>>> ba104f1701d0284e626a4c99e55d2353a4369aa2
 
 *If you have successfully launched DBI in applet mode you will see a blue background, launching in application mode will display a black background.*
 
 ## Usage 
 
-<<<<<<< HEAD
-### Интерфейс
-![Unknown_title_ 010000000000100d _20230101_020235_00](https://github.com/rashevskyv/dbi/assets/18294541/dfbf5e46-aea3-444c-92b1-ed866d75c0dc)
-* **Browse SD Card** / **Просмотр SD карты** — установка `NSP`/`NSZ`/`XCI`/`XCZ`-файлов из карты памяти.
-* **Browse USB0 Drive** / **Просмотр USB0 диска** — установка `NSP`/`NSZ`/`XCI`/`XCZ`-файлов с внешнего USB-накопителя в exFAT/FAT32: флешки, жёсткого диска, проч.
-* **Install title from DBIbackend** / **Установка через DBIbackend** — установка `NSP`/`NSZ`/`XCI`/`XCZ` из ПК по USB 2.0 и 3.0-проводу, через прилагаемую программу dbibackend. *Горячая клавиша для этой опции*: кнопка **(Y)**.
-* **Install title from Gamecard** / **Установка с картриджа** — этот пункт появляется при вставленном в Switch игровом картридже, — для установки игры из имеющегося игрового картриджа в SD-карту или внутреннюю NAND-память консоли.
-* **Home server** / **Подключение к серверу** — начиная с версии v150, есть возможность устанавливать игры по сети (HTTP), через WiFi без провода или LAN-USB-адаптер. Подробнее об этом ниже
-* **Browse installed applications** / **Просмотр установленных игр** — просмотр установленных игр, их общее установленное количество, посмотреть потраченное время на игру и количество её запусков, проверить (верифицировать) на ошибки, перенести игровые данные между встроенной памятью, картой памяти и обратно, возможность их выборочного или потокового удаления вместе с прилагаемыми LayeredFS-модами, просмотр наличия у них обновлений и DLC, ручное удаление DLC/обновлений/LaryeredFS (LFS) мода, функция Reset Required version для сброса системной проверки обновления у выбранной игры. *Горячая клавиша для этой опции*: кнопка **(L)**.
-* **Cleanup orphaned files** / **Очистка потерянных файлов** — автоматическая чистка ненужных удалённых файлов игр, если они есть
-* **Browse tickets** / **Просмотр тикетов** — просмотр и ручное удаление системных тикетов игр.
-* **Browse saves** / **Просмотр сохранений** - просмотр и удаление сохранений 
-* **Run MTP responder** / **Запустить MTP соединение** — включение внутреннего MTP-сервера для присоединения Switch к ПК или к Android-устройству (телефон/планшет/пр., протестированы Pixel 3, Xiaomi Mi A1, Lenovo Tab 4 7" TB-7304X), можно: просматривать и работать с картой памяти (1: SD Card) и внутренней память консоли, просматривать установленные игры (4: Installed games), сделать бекап игровых сохранений на ПК (7: Saves), при вставленном игровом картридже дампить его (full/trimmed/сертификат) на ПК/Android (9: Gamecard). *Горячая клавиша для этой опции*: кнопка (X).
-* **Run FTP server** / **Запустить FTP сервер** - включает FTP-сервер DBI для доступа к файлам SD через порт 5000 или установку файлов через порт 6000
-* **Exit** / **Выход** — выход из программы. *Горячая клавиша для этой опции*: кнопка **(+)**
-=======
 ### Interface
 ![2021041010520200](https://user-images.githubusercontent.com/18294541/114262830-d7643e00-99ea-11eb-8dbb-c8e0996577e5.jpg)
 * **Browse SD Card** —  installation of `NSP`/`NSZ`/`XCI`/`XCZ` files from the memory card.
@@ -110,7 +90,6 @@ Copy `dbi.nro` and `dbi.config` to your SD card at `sdmc:/switch/DBI/` DBI can b
 * **Run MTP responder** — enables the internal MTP server to connect the Switch to a PC or Android device (phone/tablet/etc., tested with Pixel 3, Xiaomi Mi A1, Lenovo Tab 4 7" TB-7304X), where you can view and work with the memory card (1: SD Card) and internal console memory, view installed games (4: Installed games), backup game saves to a PC (7: Saves), and dump a game card (full/trimmed/certificate) to a PC/Android with an inserted game card (9: Gamecard). *Hotkey* for this option: **(X)** button
 * **Run FTP server** - enables the DBI FTP server for accessing SD files through port 5000 or installing files through port 6000.
 * **Exit** — exits the program. *Hotkey* for this option: **(+)** button.
->>>>>>> ba104f1701d0284e626a4c99e55d2353a4369aa2
 
 The bottom left corner of DBI displays the total amount of data currently on your SD card along with the full capacity. The bottom right corner gives you the same information for your NAND's usable space in HOS.
 
@@ -779,15 +758,11 @@ CalculateLFSSize=false
 ; Check NCA hash during install
 CheckHash=true
 ; Use chunked HTTP transfer (good in bad environments)
-<<<<<<< HEAD
 ChunkedTransfer=false
 ; Allow NSZ/XCZ install in applet mode
 EnableNSZ=true
 ; Create LFS folder in /atmosphere/contents after installation
 CreateLFS=true
-=======
-ChunkedTransfer=true
->>>>>>> ba104f1701d0284e626a4c99e55d2353a4369aa2
 
 ; MTP options
 [MTP]
