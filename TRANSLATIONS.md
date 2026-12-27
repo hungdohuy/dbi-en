@@ -17,8 +17,11 @@ the second one to `translation.bin`). Use both files from the same release.
 You need [Python](https://www.python.org/downloads/) 3.10 or newer.
 
 1. Download the official `DBI.nro` from the
-   [DBI releases](https://github.com/rashevskyv/dbi/releases). Versions 905, 912,
-   920 and 921 are supported; any other file is rejected.
+   [DBI releases](https://github.com/rashevskyv/dbi/releases) (it is inside
+   `latest.zip`). The tool accepts only the untouched files of versions 905, 912,
+   920 and 921. The newest one published there is 912; DBIPatcher releases 921
+   already patched, so for 921 use its `DBI.nro` and build only `translation.bin`
+   by leaving out `--nro`.
 2. In the folder of this repository run:
 
    ```
