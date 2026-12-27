@@ -3,6 +3,7 @@
 
     python tools/build_language.py --nro DBI.nro              # English
     python tools/build_language.py --nro DBI.nro --lang en xx # several languages
+    python tools/build_language.py --nro DBI.nro --theme midnight   # with a new look (DBI 921)
     python tools/build_language.py --lang en                  # only translation.bin
 
 Every translations/<lang>.csv is a language. The output is one folder per language that
@@ -16,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import re
 import struct
 import sys
@@ -23,6 +25,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TRANSLATIONS = ROOT / "translations"
+THEMES = ROOT / "themes"
+# DBI 921 is only published already patched for translation, in the DBIPatcher release
+PATCHED = {"c69e4fde1b26c7a1e520da31d3562ad5f10cf14af7ed29ee7f4adf5c838a2f85": "921"}
 FALLBACK = "en"   # strings a language does not have yet are shown in English, not Russian
 
 MAGIC = b"DBITRNS\x00"
@@ -159,20 +164,34 @@ def build_table(pairs: dict[str, str]) -> bytes:
 
 # --- command line ---------------------------------------------------------------------------
 
-def build(lang: str, nro: Path | None, out: Path) -> Path:
+def patch(nro: Path, output: Path, theme: str | None) -> str:
+    """Write the patched DBI.nro and return its version."""
+    from patch_dbi import patch_dbi   # needs the packages in requirements.txt
+    from dbi_translate import PatchError
+    from theme import ThemeError, apply_theme, load_glyphs, load_theme
+    try:
+        data = nro.read_bytes()
+        look = load_theme(theme) if theme else None
+        version = PATCHED.get(hashlib.sha256(data).hexdigest())
+        if not version:
+            version = patch_dbi(nro, output)
+            data = output.read_bytes()
+        output.write_bytes(apply_theme(data, look, load_glyphs()) if look else data)
+        return version
+    except (PatchError, ThemeError, RuntimeError, ValueError) as err:
+        output.unlink(missing_ok=True)
+        raise BuildError(str(err)) from err
+
+
+def build(lang: str, nro: Path | None, out: Path, theme: str | None = None) -> Path:
     """Write one language and return its folder."""
     pairs, borrowed = with_fallback(lang)
     table = build_table(pairs)
     folder = out / lang / "switch" / "DBI"
     folder.mkdir(parents=True, exist_ok=True)
     if nro:
-        from patch_dbi import patch_dbi   # needs the packages in requirements.txt
-        from dbi_translate import PatchError
-        try:
-            version = patch_dbi(nro, folder / "DBI.nro")
-        except (PatchError, RuntimeError) as err:
-            raise BuildError(str(err)) from err
-        print(f"{lang}: patched DBI {version}")
+        version = patch(nro, folder / "DBI.nro", theme)
+        print(f"{lang}: patched DBI {version}" + (f", theme {theme}" if theme else ""))
     (folder / "translation.bin").write_bytes(table)
     print(f"{lang}: {len(pairs)} strings" + (f", {borrowed} of them not translated yet (English)" if borrowed else ""))
     return folder
@@ -184,10 +203,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--lang", nargs="+", default=[FALLBACK], metavar="LANG",
                         help=f"languages to build (default: {FALLBACK}); available: {', '.join(languages())}")
     parser.add_argument("--out", type=Path, default=ROOT / "dist", help="output folder (default: dist)")
+    parser.add_argument("--theme", choices=sorted(p.stem for p in THEMES.glob("*.json")),
+                        help="new look for DBI 921; without it DBI keeps its own")
     args = parser.parse_args(argv)
+    if args.theme and not args.nro:
+        parser.error("--theme changes DBI.nro, so it needs --nro")
     try:
         for lang in args.lang:
-            print(f"Copy the contents of {build(lang, args.nro, args.out).parents[1]} to the root of the SD card")
+            print(f"Copy the contents of {build(lang, args.nro, args.out, args.theme).parents[1]} to the root of the SD card")
     except ImportError as err:
         print(f"error: {err}; run: python -m pip install -r requirements.txt", file=sys.stderr)
         return 1

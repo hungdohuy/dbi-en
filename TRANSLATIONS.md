@@ -38,6 +38,29 @@ You need [Python](https://www.python.org/downloads/) 3.10 or newer.
 
 To go back to Russian, delete `translation.bin`.
 
+### New look (DBI 921)
+
+`--theme` also changes how DBI looks: smooth letters with real bold, thin rounded
+borders and new colours. What DBI does and where things are on the screen stay the
+same. Start from the `DBI.nro` of the DBIPatcher 921 release:
+
+```
+python tools/build_language.py --nro path/to/DBI.nro --theme midnight
+```
+
+| `midnight` | `carbon` | `plum` |
+| --- | --- | --- |
+| ![midnight](themes/midnight.png) | ![carbon](themes/carbon.png) | ![plum](themes/plum.png) |
+
+- DBI still shows how it was started: the background is darker in application
+  mode than in applet mode.
+- Latin, Greek and Cyrillic letters are smooth. Chinese, Japanese, Korean and the
+  button icons keep DBI's own pixel font.
+- To make a theme, copy a file in `themes/` and change its colours. `text` and
+  `background` list the original colours of DBI (see `SOURCE` in `tools/theme.py`)
+  and what replaces them.
+- To go back, build without `--theme`.
+
 ### Add or change a language
 
 Each `translations/<code>.csv` is one language. English (`en`) is the first.
@@ -61,10 +84,14 @@ categories, with and without their number. They are added to the language of the
 same code. New names that a server sends later stay in Russian until they are
 added, and so does any text inside images.
 
-Tests: `python -m unittest discover -s tests`
+Tests: `python -m unittest discover -s tests` (set `DBI_921_NRO` to the
+DBIPatcher `DBI.nro` to also check the theme patch on the real file)
 
 ### Where this comes from
 
+- `themes/glyphs.dat` has the letters of [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono)
+  (SIL Open Font License, `themes/OFL.txt`), widened to DBI's square cells by
+  `tools/make_glyphs.py`.
 - `vendor/dbi_translate/` is [0xroast/dbi-translate](https://github.com/0xroast/dbi-translate)
   (MIT) with the changes made in [DBIPatcher](https://github.com/rashevskyv/DBIPatcher).
   See its `LICENSE` and `NOTICE`.

@@ -1,0 +1,15 @@
+{
+  "text": {
+    "text": "C3CCDB", "white": "FFFFFF", "blue": "0F1626", "black": "0F1626", "popup": "0F1626",
+    "cursor": "0F1626", "dim": "7C8AA5", "faint": "5C6A85", "red": "FF8585", "green": "5CE08A",
+    "yellow": "FFD166", "bright_blue": "6CA8FF", "magenta": "D59BFF", "cyan": "5FD7E8", "dark_red": "EA6E6E",
+    "dark_green": "3FB56B", "dark_yellow": "D9A441", "dark_magenta": "A974D6", "lime": "5CE08A", "orange": "FF9F5A",
+    "grey_80": "56627A", "grey_140": "7C8AA5", "grey_200": "C3CCDB", "grey_220": "DDE4EF"
+  },
+  "background": {
+    "blue": "0F1626", "cursor": "264279", "black": "0C0D10", "popup": "1D2A45", "text": "5B8DEF",
+    "white": "6FA0FF", "dim": "34415C", "red": "B8393E", "green": "27804A", "yellow": "A87B1F",
+    "bright_blue": "2F62C9", "magenta": "7C4BA8", "cyan": "1F7F92", "dark_red": "9E2F36", "dark_green": "1F6B3D",
+    "dark_yellow": "8A6518", "dark_magenta": "63398A"
+  }
+}
