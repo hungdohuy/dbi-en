@@ -9,12 +9,15 @@ that grid and draws a modern page from it. This module puts it into the DBI file
 - the functions of DBI which draw a cell or a picture, turn the screen around and show it
   are redirected; touches are translated back to DBI's grid
 - DBI gets 36 rows instead of 45, so that its lists fit larger text
+- the result is an app of its own: DBI keeps its settings where it was started, and the
+  few folders with a fixed place are moved from /switch/DBI to the folder of the new app
 """
 
 from __future__ import annotations
 
 import csv
 import json
+import re
 from pathlib import Path
 import struct
 import zlib
@@ -37,7 +40,19 @@ RODATA_END = 0xFA5000
 FONT_AT = IMAGE_END
 ASSETS_AT = 0x1306000                   # these two: also in ui/ui.ld
 MEMORY_AT, MEMORY = 0x141E000, 0x400000
-PRESENT, CELL, IMAGE, TOUCH, SCREEN, FILL, ROTATE = (CODE + 4 * i for i in range(7))     # ui/start.s
+PRESENT, CELL, IMAGE, TOUCH, SCREEN, FILL, ROTATE, COPY = (CODE + 4 * i for i in range(8))     # ui/start.s
+
+OLD_FOLDER = "/switch/DBI/"
+PATHS_AT = 0xCA4C00                     # the new paths, after the code
+# Fixed paths of DBI: the text, where code takes its address, where it takes its end
+PATHS = [("saves/", 0xBE60D8, (0x18E154, 0x193098, 0x199730, 0x4880D8), (0x18E160, 0x19973C)),
+         ("dumps/", 0xBE6768, (0x1CE7F8, 0x3FACF0, 0x41D4D0, 0x43422C, 0x488CA8, 0x4AD200, 0x5E3010, 0x691300, 0x692908, 0x69CF14),
+          (0x3FACFC, 0x4AD208)),
+         ("temp/", 0xBE6CF8, (0x1F5910,), (0x1F591C,)),
+         ("logs/", 0xBEA470, (0x488498, 0x684574), (0x68457C,))]
+# Three places copy "dumps" by themselves: its length, first part, second part (load and store of each)
+COPIES = [(0x1CE7D0, 0x1CE800, 0x1CE808, 0x1CE804, 0x1CE814), (0x41D4B0, 0x41D4D8, 0x41D4E0, 0x41D4DC, 0x41D4F0),
+          (0x5E2FF0, 0x5E3018, 0x5E3020, 0x5E301C, 0x5E302C)]
 
 ICONS = 0x2600                          # icons take these places among the letters; ui.c uses the first ones by name
 FIXED = ["folder", "corner-left-up", "package", "app-window", "file-text", "file-archive", "image", "book-open", "music", "file", "circle-check"]
@@ -101,6 +116,54 @@ def _u32(data: bytes, at: int) -> int:
     return struct.unpack_from("<I", data, at)[0]
 
 
+def folder(name: str) -> str:
+    """The folder of the app on the SD card, in /switch."""
+    found = re.sub(r"[^A-Za-z0-9 ._-]", "", name).strip(" .")[:32]
+    if not found or found.lower() == "dbi":
+        raise LookError(f"the name {name!r} gives no folder of its own; choose another one with Latin letters")
+    return found
+
+
+def _set_address(image: bytearray, at: int, old: int, new: int) -> None:
+    """Change the address that adrp + add at `at` make."""
+    adrp, add = _u32(image, at), _u32(image, at + 4)
+    pages = (adrp >> 5 & 0x7FFFF) << 2 | adrp >> 29 & 3
+    pages -= (pages & 0x100000) << 1                    # signed
+    if adrp & 0x9F000000 != 0x90000000 or add & 0xFFC00000 != 0x91000000 or (at >> 12) + pages << 12 | add >> 10 & 0xFFF != old:
+        raise LookError(f"unexpected code at {at:#x}")
+    pages = (new >> 12) - (at >> 12)
+    struct.pack_into("<II", image, at, adrp & 0x9F00001F | (pages & 3) << 29 | (pages >> 2 & 0x7FFFF) << 5,
+                     add & 0xFFC003FF | (new & 0xFFF) << 10)
+
+
+def move_folders(image: bytearray, name: str) -> None:
+    base, at = f"sdmc:/switch/{folder(name)}/", PATHS_AT
+    for file, old, starts, ends in PATHS + [("translation.bin", image.index(f"sdmc:{OLD_FOLDER}translation.bin".encode()), None, ())]:
+        text, before = (base + file).encode(), f"sdmc:{OLD_FOLDER}{file}".encode()
+        if image[old:old + len(before) + 1] != before + b"\0":
+            raise LookError(f"unexpected text at {old:#x}")
+        image[at:at + len(text) + 1] = text + b"\0"
+        if starts is None:                              # the loader of translations: mov x0, length; adrp; add
+            page = old >> 12
+            starts = [a for a in range(old & ~3, old + 0x2000, 4) if _u32(image, a) == 0xD2800000 | len(before) << 5
+                      and _u32(image, a + 4) == 0x90000001 | (page - (a + 4 >> 12) & 3) << 29 | (page - (a + 4 >> 12) >> 2 & 0x7FFFF) << 5]
+            if len(starts) != 1:
+                raise LookError("the loader of translations is not where it should be")
+            struct.pack_into("<I", image, starts[0], 0xD2800000 | len(text) << 5)
+            starts = [starts[0] + 4]
+        for a in starts:
+            _set_address(image, a, old, at)
+        for a in ends:
+            _set_address(image, a, old + len(before), at + len(text))
+        if file == "dumps/":
+            for length, load, store, load2, store2 in COPIES:
+                if [_u32(image, a) for a in (length, load, store, load2, store2)] != [0xD28002E0, 0xA9400C22, 0xA9000C02, 0xF840F021, 0xF800F001]:
+                    raise LookError(f"unexpected code at {length:#x}")
+                for a, word in ((length, 0xD2800000 | len(text) << 5), (load, _branch(load, COPY, True)), *((a, 0xD503201F) for a in (store, load2, store2))):
+                    struct.pack_into("<I", image, a, word)
+        at += len(text) + 1
+
+
 def rename(sections: bytes, name: str, icon: bytes) -> bytes:
     """Put another name and tile into the part of an NRO that the homebrew menu reads."""
     if sections[:4] != b"ASET":
@@ -157,9 +220,12 @@ def apply(nro: bytes, theme: dict[str, str], name: str, named: dict[str, str]) -
             raise LookError(f"unexpected code at {at:#x}")
         words[at] = (old, old & ~(mask << shift) | ROWS - 10 - less << shift)
     code = (UI / "ui.dat").read_bytes()
+    if len(code) > PATHS_AT - CODE:
+        raise LookError("the code is too large")
     image[CODE:CODE_END] = code.ljust(CODE_END - CODE, b"\0")
     for at, (_, new) in words.items():
         struct.pack_into("<I", image, at, new)
+    move_folders(image, name)
     struct.pack_into("<I", image, 0x18, len(image))
     struct.pack_into("<6I", image, 0x20, 0, CODE_END, CODE_END, RODATA_END - CODE_END, RODATA_END, len(image) - RODATA_END)
     struct.pack_into("<I", image, 0x38, MEMORY)

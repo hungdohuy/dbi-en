@@ -19,6 +19,7 @@ Start HTTP server,server
 Start access point,wifi
 Activity Log,chart-column
 Activity Chart,chart-column
+DBI Settings,settings
 Settings,settings
 Exit,log-out
 Cleaning system from garbage,sparkles

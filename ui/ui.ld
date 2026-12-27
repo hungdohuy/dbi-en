@@ -6,7 +6,7 @@ ENTRY(_start)
 SECTIONS {
     . = 0xc15000;                                   /* where DBI's own font was */
     .text : { *(.start) *(.text .text.*) *(.rodata .rodata.*) }
-    ASSERT(. <= 0xca5000, "too much code")
+    ASSERT(. <= 0xca4c00, "too much code")
     . = 0x141e000;                                  /* after everything in the file */
     .bss (NOLOAD) : { *(.bss .bss.*) *(COMMON) }
     ASSERT(. <= 0x181e000, "too much memory")

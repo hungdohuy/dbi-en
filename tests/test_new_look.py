@@ -62,11 +62,11 @@ class Parts(unittest.TestCase):
 
     def test_code_is_built_for_the_same_addresses(self):
         script = (nl.UI / "ui.ld").read_text()
-        for address in (nl.CODE, nl.CODE_END, nl.ASSETS_AT, nl.MEMORY_AT, nl.MEMORY_AT + nl.MEMORY):
+        for address in (nl.CODE, nl.PATHS_AT, nl.ASSETS_AT, nl.MEMORY_AT, nl.MEMORY_AT + nl.MEMORY):
             self.assertIn(f"{address:#x}", script)
         code = (nl.UI / "ui.dat").read_bytes()
-        self.assertLessEqual(len(code), nl.CODE_END - nl.CODE)
-        for entry in range(7):
+        self.assertLessEqual(len(code), nl.PATHS_AT - nl.CODE)
+        for entry in range(8):
             self.assertEqual(struct.unpack_from("<I", code, 4 * entry)[0] >> 26, 5)      # a jump
 
     def test_tile(self):
@@ -88,6 +88,17 @@ class Parts(unittest.TestCase):
         self.assertEqual((icon, romfs), (b"new icon", b"romfs"))
         self.assertEqual((meta[:6], meta[0x200:0x203], meta[0x300:0x306]), (b"Crate\0", b"-me", b"Crate\0"))
         self.assertEqual(meta[0x600:], bytes(nacp[0x600:]))
+
+    def test_folder(self):
+        self.assertEqual((nl.folder("Crate"), nl.folder("My: App/2")), ("Crate", "My App2"))
+        for name in ("DBI", "dbi", "", "..", "Ящик"):
+            with self.subTest(name=name), self.assertRaises(nl.LookError):
+                nl.folder(name)
+
+    def test_the_app_calls_itself_by_its_name(self):
+        new = bl.renamed({"Выйти из DBI  : ": "Exit DBI                : ", "Ярлык для DBI...": "Shortcut for DBI...",
+                          "Обновить DBI": "Update DBI", "Установка через DBIbackend": "Install via DBIbackend"}, "Crate")
+        self.assertEqual(list(new.values()), ["Exit Crate              : ", "Shortcut for Crate...", "Update DBI", "Install via DBIbackend"])
 
     def test_other_files_are_rejected(self):
         with self.assertRaises(nl.LookError):
@@ -133,8 +144,9 @@ class RealFile(unittest.TestCase):
         new = nl.apply(old, nl.load_theme("midnight"), "Crate", bl.menu_texts())
         size, new_size = (struct.unpack_from("<I", d, 0x18)[0] for d in (old, new))
         places = {a for a in range(0, nl.RODATA_END, 4) if old[a:a + 4] != new[a:a + 4] and not nl.CODE <= a < nl.CODE_END}
-        self.assertLess(max(places), 0x67D000)
-        self.assertEqual(len({a for a in places if a >= 0x80}), 23 + len(nl.VIEWER))
+        self.assertLess(max(places), 0x950200)
+        moved = 2 * sum(len(starts) + len(ends) for _, _, starts, ends in nl.PATHS) + 5 * len(nl.COPIES) + 3
+        self.assertEqual(len({a for a in places if a >= 0x80}), 23 + len(nl.VIEWER) + moved)
         self.assertEqual(old[nl.RODATA_END:size], new[nl.RODATA_END:size])             # DBI's data
         self.assertFalse(any(new[size:nl.IMAGE_END]))
         self.assertEqual(old[nl.FONT:nl.FONT + nl.FONT_SIZE], new[nl.FONT_AT:nl.FONT_AT + nl.FONT_SIZE])
@@ -142,6 +154,8 @@ class RealFile(unittest.TestCase):
         self.assertEqual((text[0], text[1], ro[0] + ro[1], data[0] + data[1]), (0, ro[0], data[0], new_size))
         self.assertFalse(any(v % 0x1000 for v in text + ro + data))
         self.assertEqual(new[new_size:new_size + 4], b"ASET")
+        paths = new[nl.PATHS_AT:nl.CODE_END].rstrip(b"\0").split(b"\0")
+        self.assertEqual(paths, [b"sdmc:/switch/Crate/" + p for p in (b"saves/", b"dumps/", b"temp/", b"logs/", b"translation.bin")])
         with self.assertRaises(nl.LookError):
             nl.apply(new, nl.load_theme("midnight"), "Crate", {})
 

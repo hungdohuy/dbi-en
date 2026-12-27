@@ -40,9 +40,9 @@ To go back to Russian, delete `translation.bin`.
 
 ### New look (DBI 921)
 
-`--theme` gives DBI another user interface: large rows with icons, floating menus,
-switches, a clean font, a new home menu tile and the name **Crate**. All functions
-and buttons stay the same. Start from the `DBI.nro` of the DBIPatcher 921 release:
+`--theme` makes **Crate**, an app beside DBI with the same functions and buttons and
+another user interface: large rows with icons, floating menus, switches, a clean font
+and its own home menu tile. Start from the `DBI.nro` of the DBIPatcher 921 release:
 
 ```
 python tools/build_language.py --nro path/to/DBI.nro --theme midnight
@@ -53,9 +53,12 @@ python tools/build_language.py --nro path/to/DBI.nro --theme midnight
 | ![Main menu](themes/midnight-menu.png) | ![Main menu](themes/daylight-menu.png) |
 | ![File actions](themes/midnight-files.png) | ![File actions](themes/daylight-files.png) |
 
-- The file must stay `/switch/DBI/DBI.nro`: DBI looks for its settings there. The
-  homebrew menu shows the new name. DBI's author entry in the file is not changed.
-- `--name "My name"` gives it another name. The tile is `ui/icon.jpg` (256 x 256,
+- The result is `/switch/Crate/Crate.nro` with its own `translation.bin`. Settings,
+  save backups, dumps and logs are in `/switch/Crate` too; DBI and its folder are not
+  used. To see DBI's save backups in Crate, set `SavesFolder=sdmc:/switch/DBI/saves/`
+  in `/switch/Crate/dbi.config`.
+- "Update DBI" in Crate brings the original DBI, not a new Crate. Do not use it there.
+- `--name "My name"` gives the app another name and folder. The tile is `ui/icon.jpg` (256 x 256,
   baseline JPEG; its drawing is `ui/icon.svg`).
 - "applet" beside the name means that DBI was started with little memory. DBI
   itself shows that with a blue background instead of a black one.
@@ -64,7 +67,7 @@ python tools/build_language.py --nro path/to/DBI.nro --theme midnight
 - To make a theme, copy a file in `themes/` and change its colours.
 - The icon of a menu entry is in `ui/icons.csv`, by its English text. After adding a
   language, build `DBI.nro` again so that its menus have icons too.
-- To go back, build without `--theme`.
+- To remove it, delete `/switch/Crate`.
 
 How it works: DBI draws every screen as a grid of text. `ui/ui.c` reads that grid
 and draws the new page. `tools/new_look.py` puts it into the file and lists every
