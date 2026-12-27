@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5B7CFF"/><stop offset="1" stop-color="#7A3FF2"/></linearGradient>
+    <linearGradient id="l" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#DDE5FF"/></linearGradient>
+  </defs>
+  <rect width="256" height="256" fill="url(#b)"/>
+  <circle cx="214" cy="28" r="92" fill="#fff" opacity=".07"/>
+  <circle cx="30" cy="236" r="78" fill="#fff" opacity=".05"/>
+  <!-- the arrow goes into the open crate -->
+  <path d="M128 34 v56" stroke="#fff" stroke-width="15" stroke-linecap="round"/>
+  <path d="M101 71 l27 27 l27 -27" fill="none" stroke="#fff" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M58 112 L128 142 L198 112 V164 a9 9 0 0 1 -5.500 8.300 L131.500 198 a9 9 0 0 1 -7 0 L63.500 172.300 A9 9 0 0 1 58 164 Z" fill="url(#l)"/>
+  <path d="M128 142 L198 112 V164 a9 9 0 0 1 -5.500 8.300 L128 199 Z" fill="#B9C7FF"/>
+  <path d="M58 112 L40 128 L108 157 L128 142 Z M198 112 L216 128 L148 157 L128 142 Z" fill="#fff"/>
+  <text x="128" y="236" text-anchor="middle" font-family="Inter Variable, Inter, sans-serif" font-weight="700" font-size="31" letter-spacing=".5" fill="#fff">Crate</text>
+</svg>

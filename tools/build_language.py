@@ -26,6 +26,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TRANSLATIONS = ROOT / "translations"
 THEMES = ROOT / "themes"
+NAME = "Crate"                      # the app with the new look; "DBI.nro" stays the file name
 # DBI 921 is only published already patched for translation, in the DBIPatcher release
 PATCHED = {"c69e4fde1b26c7a1e520da31d3562ad5f10cf14af7ed29ee7f4adf5c838a2f85": "921"}
 FALLBACK = "en"   # strings a language does not have yet are shown in English, not Russian
@@ -164,11 +165,24 @@ def build_table(pairs: dict[str, str]) -> bytes:
 
 # --- command line ---------------------------------------------------------------------------
 
-def patch(nro: Path, output: Path, theme: str | None) -> str:
+def menu_texts() -> dict[str, str]:
+    """Text in any of the languages -> icon, for the new look."""
+    from new_look import menu_icons
+    english, named = load_language(FALLBACK), {}
+    for lang in languages():
+        pairs = with_fallback(lang)[0]
+        for text, icon in menu_icons().items():
+            for found in [text] + [pairs[o] for o, t in english.items() if t == text]:
+                named.setdefault(found.strip(), icon)
+                named.setdefault(found.strip() + "...", icon)
+    return named
+
+
+def patch(nro: Path, output: Path, theme: str | None, name: str) -> str:
     """Write the patched DBI.nro and return its version."""
     from patch_dbi import patch_dbi   # needs the packages in requirements.txt
     from dbi_translate import PatchError
-    from theme import ThemeError, apply_theme, load_glyphs, load_theme
+    from new_look import LookError, apply, load_theme
     try:
         data = nro.read_bytes()
         look = load_theme(theme) if theme else None
@@ -176,21 +190,21 @@ def patch(nro: Path, output: Path, theme: str | None) -> str:
         if not version:
             version = patch_dbi(nro, output)
             data = output.read_bytes()
-        output.write_bytes(apply_theme(data, look, load_glyphs()) if look else data)
+        output.write_bytes(apply(data, look, name, menu_texts()) if look else data)
         return version
-    except (PatchError, ThemeError, RuntimeError, ValueError) as err:
+    except (PatchError, LookError, RuntimeError, ValueError) as err:
         output.unlink(missing_ok=True)
         raise BuildError(str(err)) from err
 
 
-def build(lang: str, nro: Path | None, out: Path, theme: str | None = None) -> Path:
+def build(lang: str, nro: Path | None, out: Path, theme: str | None = None, name: str = NAME) -> Path:
     """Write one language and return its folder."""
     pairs, borrowed = with_fallback(lang)
     table = build_table(pairs)
     folder = out / lang / "switch" / "DBI"
     folder.mkdir(parents=True, exist_ok=True)
     if nro:
-        version = patch(nro, folder / "DBI.nro", theme)
+        version = patch(nro, folder / "DBI.nro", theme, name)
         print(f"{lang}: patched DBI {version}" + (f", theme {theme}" if theme else ""))
     (folder / "translation.bin").write_bytes(table)
     print(f"{lang}: {len(pairs)} strings" + (f", {borrowed} of them not translated yet (English)" if borrowed else ""))
@@ -204,13 +218,14 @@ def main(argv: list[str] | None = None) -> int:
                         help=f"languages to build (default: {FALLBACK}); available: {', '.join(languages())}")
     parser.add_argument("--out", type=Path, default=ROOT / "dist", help="output folder (default: dist)")
     parser.add_argument("--theme", choices=sorted(p.stem for p in THEMES.glob("*.json")),
-                        help="new look for DBI 921; without it DBI keeps its own")
+                        help="new look for DBI 921, with these colours; without it DBI keeps its own")
+    parser.add_argument("--name", default=NAME, help=f"name of the app with the new look (default: {NAME})")
     args = parser.parse_args(argv)
     if args.theme and not args.nro:
         parser.error("--theme changes DBI.nro, so it needs --nro")
     try:
         for lang in args.lang:
-            print(f"Copy the contents of {build(lang, args.nro, args.out, args.theme).parents[1]} to the root of the SD card")
+            print(f"Copy the contents of {build(lang, args.nro, args.out, args.theme, args.name).parents[1]} to the root of the SD card")
     except ImportError as err:
         print(f"error: {err}; run: python -m pip install -r requirements.txt", file=sys.stderr)
         return 1

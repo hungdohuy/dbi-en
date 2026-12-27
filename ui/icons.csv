@@ -1,0 +1,91 @@
+Browse SD card,hard-drive
+Browse USB drives,usb
+Browse network,wifi
+Browse SYSTEM partition,cpu
+Browse USER partition,user
+Install via DBIbackend,download
+Install from cartridge,disc-album
+Installed games,gamepad-2
+View installed games,gamepad-2
+Installed homebrew,app-window
+Tools,wrench
+Tickets,ticket
+View tickets,ticket
+Save Data,save
+View saves,save
+Start MTP connection,cable
+Start FTP server,server
+Start HTTP server,server
+Start access point,wifi
+Activity Log,chart-column
+Activity Chart,chart-column
+Settings,settings
+Exit,log-out
+Cleaning system from garbage,sparkles
+Deleting parental control,lock-open
+Deleting user,user-x
+Deleting user...,user-x
+Deleting Wi-Fi profile,wifi-off
+Deleting Wi-Fi profile...,wifi-off
+Launch random game,shuffle
+Fill free space on SD with zeros,eraser
+Dump current firmware,cpu
+Create sdmc:/versions.txt,file-text
+Copy,copy
+Cut,scissors
+Paste,clipboard-paste
+Delete,trash-2
+Delete LFS,trash-2
+Delete saves,trash-2
+Delete old backups,trash-2
+Delete old game updates,trash-2
+Delete unused tickets,trash-2
+Rename,pencil
+Move,folder-input
+Move to NAND,folder-input
+Move to SD card,folder-input
+New directory,folder-plus
+Create shortcut,external-link
+Create shortcut for hbmenu,external-link
+Launch game,play
+Just launch,play
+Start installation,download
+Install games (NAND),download
+Install games (SD Card),download
+Install game updates,download
+Checking for game updates,refresh-cw
+Checking for updates,refresh-cw
+Verify integrity,shield-check
+Reset required version,rotate-ccw
+Content information,info
+System information,info
+Ticket information,info
+Save data information,info
+Firmware information,info
+Information,info
+Open content via MTP,cable
+Create backup,archive
+Backup if newer,archive
+Restore,archive-restore
+Restoring backup,archive-restore
+Backups,archive
+Export,upload
+Dump to SD card,upload
+Dump to external USB,upload
+Create single repack,package
+Extract here,folder-output
+Extract to subdirectory,folder-output
+Open,folder-open
+Open as text,file-text
+Open as hex,file-cog
+Open as ZIP,file-archive
+Open second panel,columns-2
+Add to favorites,star
+Remove from favorites,star-off
+Update DBI,refresh-cw
+Update TitleDB,refresh-cw
+Select all game files,list-checks
+Provide via FTP,server
+Installation options,settings
+MTP Settings,settings
+FTP Settings,settings

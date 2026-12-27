@@ -40,26 +40,38 @@ To go back to Russian, delete `translation.bin`.
 
 ### New look (DBI 921)
 
-`--theme` also changes how DBI looks: smooth letters with real bold, thin rounded
-borders and new colours. What DBI does and where things are on the screen stay the
-same. Start from the `DBI.nro` of the DBIPatcher 921 release:
+`--theme` gives DBI another user interface: large rows with icons, floating menus,
+switches, a clean font, a new home menu tile and the name **Crate**. All functions
+and buttons stay the same. Start from the `DBI.nro` of the DBIPatcher 921 release:
 
 ```
 python tools/build_language.py --nro path/to/DBI.nro --theme midnight
 ```
 
-| `midnight` | `carbon` | `plum` |
-| --- | --- | --- |
-| ![midnight](themes/midnight.png) | ![carbon](themes/carbon.png) | ![plum](themes/plum.png) |
+| `midnight` | `daylight` |
+| --- | --- |
+| ![Main menu](themes/midnight-menu.png) | ![Main menu](themes/daylight-menu.png) |
+| ![File actions](themes/midnight-files.png) | ![File actions](themes/daylight-files.png) |
 
-- DBI still shows how it was started: the background is darker in application
-  mode than in applet mode.
-- Latin, Greek and Cyrillic letters are smooth. Chinese, Japanese, Korean and the
-  button icons keep DBI's own pixel font.
-- To make a theme, copy a file in `themes/` and change its colours. `text` and
-  `background` list the original colours of DBI (see `SOURCE` in `tools/theme.py`)
-  and what replaces them.
+- The file must stay `/switch/DBI/DBI.nro`: DBI looks for its settings there. The
+  homebrew menu shows the new name. DBI's author entry in the file is not changed.
+- `--name "My name"` gives it another name. The tile is `ui/icon.jpg` (256 x 256,
+  baseline JPEG; its drawing is `ui/icon.svg`).
+- "applet" beside the name means that DBI was started with little memory. DBI
+  itself shows that with a blue background instead of a black one.
+- Lists have fewer rows than before because the text is larger.
+- Chinese, Japanese, Korean and the button icons keep DBI's own pixel font.
+- To make a theme, copy a file in `themes/` and change its colours.
+- The icon of a menu entry is in `ui/icons.csv`, by its English text. After adding a
+  language, build `DBI.nro` again so that its menus have icons too.
 - To go back, build without `--theme`.
+
+How it works: DBI draws every screen as a grid of text. `ui/ui.c` reads that grid
+and draws the new page. `tools/new_look.py` puts it into the file and lists every
+place that it changes. After a change in `ui.c` run `ui/build.sh` (needs clang and
+lld). The letters are [Inter](ui/LICENSE-Inter.txt) (OFL), the icons are
+[Lucide](ui/LICENSE-Lucide.txt) (ISC); `tools/make_glyphs.py` draws both into
+`ui/glyphs.dat`.
 
 ### Add or change a language
 

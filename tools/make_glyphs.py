@@ -1,146 +1,99 @@
 #!/usr/bin/env python3
-"""Draw themes/glyphs.dat, the smooth 16x16 glyphs of the themes. Only needed to change them.
+"""Draw the letters (Inter) and icons (Lucide) of the new look into ui/glyphs.dat.
 
-    python -m pip install pillow fonttools brotli
-    npm pack @fontsource-variable/jetbrains-mono && tar xzf fontsource-variable-jetbrains-mono-*.tgz
-    python tools/make_glyphs.py package/files
+Only needed to change the font, its sizes or the icons. Needs pillow, fonttools and
+brotli, and the unpacked npm packages @fontsource-variable/inter and lucide-static:
 
-Letters are JetBrains Mono (SIL Open Font License, themes/OFL.txt), widened to DBI's square
-cells. Borders, blocks, arrows and symbols are drawn here.
+    python tools/make_glyphs.py path/to/inter/files path/to/lucide/font
 """
 
 from __future__ import annotations
 
 import io
+import json
+from pathlib import Path
 import struct
 import sys
 import zlib
-from pathlib import Path
 
 from fontTools.ttLib import TTFont
 from PIL import Image, ImageDraw, ImageFont
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-from theme import GLYPH_MAGIC, GLYPHS  # noqa: E402
+from new_look import ICONS, UI, icon_names
 
-CELL, SS = 16, 16                      # cell size, supersampling
-N = CELL * SS
-SIZE, STRETCH, BASELINE = 15.5, 1.58, 12.7
-REGULAR, BOLD = 420, 700               # font weights
-SUBSETS = ("latin", "latin-ext", "vietnamese", "greek", "cyrillic", "cyrillic-ext")
-THIN, DOUBLE, HEAVY = (1.4, 90), (1.4, 165), (3, 255)    # line width and opacity
+OUT = UI / "glyphs.dat"
+SUBSETS = ("latin", "latin-ext", "vietnamese", "cyrillic", "cyrillic-ext", "greek", "extra")
+FACES = [(15, 460), (18, 440), (21, 440), (28, 440), (15, 640), (18, 620), (21, 620), (28, 660)]
+LIMIT = 0x2700
+SPAN = {0x2013, 0x2014, 0x2018, 0x2019, 0x201A, 0x201C, 0x201D, 0x201E, 0x2020, 0x2022, 0x2026, 0x2030, 0x2039, 0x203A,
+        0x20AB, 0x20AC, 0x20B4, 0x20BD, 0x2116, 0x2122, 0x2190, 0x2191, 0x2192, 0x2193, 0x2194, 0x2195, 0x2212, 0x2248, 0x2260, 0x2264, 0x2265}
 
 
-def letters(folder: Path, weight: int) -> dict[int, Image.Image]:
-    out: dict[int, Image.Image] = {}
-    for subset in SUBSETS:
-        font = TTFont(folder / f"jetbrains-mono-{subset}-wght-normal.woff2")
-        font.flavor = None
-        data = io.BytesIO()
-        font.save(data)
-        face = ImageFont.truetype(io.BytesIO(data.getvalue()), SIZE * SS)
-        face.set_variation_by_axes([weight])
-        advance = 0.6 * SIZE * SS
-        left = (N - advance * STRETCH) / 2
-        for c in font.getBestCmap():
-            if c <= 0x20 or c in out or 0x7F <= c <= 0xA0 or 0x300 <= c < 0x370 or c > 0xFFFF:
+def wanted(c: int) -> bool:
+    return 32 < c < 0x250 or 0x370 <= c < 0x530 or 0x1EA0 <= c < 0x1F00 or c in SPAN
+
+
+def draw(bits: bytearray, text: str, font, x: int, base: int, anchor: str, size: int, wide: int) -> bytes:
+    image = Image.new("L", (size * 4, size * 4))
+    ImageDraw.Draw(image).text((size + x, base + size), text, 255, font=font, anchor=anchor)
+    box = image.getbbox() or (0, 0, 0, 0)
+    pixels = [min(15, (v * 15 + 127) // 255) for v in image.crop(box).tobytes()]
+    at = len(bits)
+    for i in range(0, len(pixels), 2):
+        bits.append(pixels[i] | (pixels[i + 1] if i + 1 < len(pixels) else 0) << 4)
+    return struct.pack("<IHbbBBH", at, wide, box[0] - size, box[1] - size, box[2] - box[0], box[3] - box[1], 0)
+
+
+def main(folder: str, lucide: str) -> None:
+    fonts = []
+    for name in SUBSETS:
+        path = Path(folder) / f"inter-{name}-wght-normal.woff2"
+        if path.is_file():
+            font = TTFont(path)
+            font.flavor = None
+            raw = io.BytesIO()
+            font.save(raw)
+            fonts.append((set(font.getBestCmap()), raw.getvalue()))
+    source: dict[int, bytes] = {}
+    for cmap, raw in fonts:
+        for c in cmap:
+            if wanted(c):
+                source.setdefault(c, raw)
+    chars = [32, 0xA0] + sorted(source)
+    index = [0] * LIMIT
+    for number, c in enumerate(chars, 1):
+        index[c] = number
+    info = json.loads((Path(lucide) / "info.json").read_text(encoding="utf-8"))
+    icons = [chr(int(info[name]["encodedCode"][1:], 16)) for name in icon_names()]
+    for i in range(len(icons)):
+        index[ICONS + i] = len(chars) + 1 + i
+    bits, tables, heads = bytearray(), [], []
+    for size, weight in FACES:
+        cache = {}
+        base = round(size * 1.25 / 2 + size * 0.364)                    # capitals centred in the line
+        table = [bytes(12)]
+        for c in chars:
+            raw = source.get(c, source[ord("n")])
+            if id(raw) not in cache:
+                cache[id(raw)] = ImageFont.truetype(io.BytesIO(raw), size)
+                cache[id(raw)].set_variation_by_axes([weight])
+            font = cache[id(raw)]
+            wide = font.getlength(" " if c in (32, 0xA0) else chr(c))
+            if c in (32, 0xA0):
+                table.append(struct.pack("<IHbbBBH", 0, round(wide * 64), 0, 0, 0, 0, 0))
                 continue
-            if 0x2190 <= c < 0x2600:       # arrows, borders and blocks are drawn below
-                continue
-            im = Image.new("L", (2 * N, N))
-            ImageDraw.Draw(im).text((SS, BASELINE * SS), chr(c), font=face, fill=255, anchor="ls")
-            out[c] = im.transform((N, N), Image.AFFINE, (1 / STRETCH, 0, SS - left / STRETCH, 0, 1, 0),
-                                  Image.BICUBIC)
-    return out
-
-
-def border(arms: str, style, rounded=True) -> Image.Image:
-    """Lines from the cell centre to the sides named in `arms` (l r u d)."""
-    width, alpha = style
-    im = Image.new("L", (N, N))
-    d = ImageDraw.Draw(im)
-    c, h = N / 2, width * SS / 2
-    if rounded and len(arms) == 2 and arms not in ("lr", "ud"):
-        r = 6 * SS                                    # corner: a quarter ring and two straight ends
-        x = c + r if "r" in arms else c - r
-        y = c + r if "d" in arms else c - r
-        d.ellipse((x - r - h, y - r - h, x + r + h, y + r + h), fill=alpha)
-        d.ellipse((x - r + h, y - r + h, x + r - h, y + r - h), fill=0)
-        keep = Image.new("L", (N, N))
-        ImageDraw.Draw(keep).rectangle((min(x, x - r * 2 if "r" in arms else x), min(y, y - r * 2 if "d" in arms else y),
-                                        x if "r" in arms else N * 2, y if "d" in arms else N * 2), fill=255)
-        im = Image.composite(im, Image.new("L", (N, N)), keep)
-        d = ImageDraw.Draw(im)
-        d.rectangle((x, c - h, N, c + h - 1) if "r" in arms else (0, c - h, x, c + h - 1), fill=alpha)
-        d.rectangle((c - h, y, c + h - 1, N) if "d" in arms else (c - h, 0, c + h - 1, y), fill=alpha)
-        return im
-    for a in arms:
-        d.rectangle({"l": (0, c - h, c + h - 1, c + h - 1), "r": (c - h, c - h, N, c + h - 1),
-                     "u": (c - h, 0, c + h - 1, c + h - 1), "d": (c - h, c - h, c + h - 1, N)}[a], fill=alpha)
-    return im
-
-
-def shape(*polygons, alpha=255) -> Image.Image:
-    im = Image.new("L", (N, N))
-    for p in polygons:
-        ImageDraw.Draw(im).polygon([(x * SS, y * SS) for x, y in p], fill=alpha)
-    return im
-
-
-def box(x0, y0, x1, y1, alpha=255) -> Image.Image:
-    im = Image.new("L", (N, N))
-    ImageDraw.Draw(im).rectangle((x0 * SS, y0 * SS, x1 * SS - 1, y1 * SS - 1), fill=alpha)
-    return im
-
-
-def symbols() -> dict[int, Image.Image]:
-    s = {" ": Image.new("L", (N, N))}
-    light = {"─": "lr", "│": "ud", "┌": "rd", "┐": "ld", "└": "ru", "┘": "lu",
-             "├": "udr", "┤": "udl", "┬": "lrd", "┴": "lru", "┼": "lrud"}
-    double = {"═": "lr", "║": "ud", "╔": "rd", "╗": "ld", "╚": "ru", "╝": "lu",
-              "╠": "udr", "╣": "udl", "╦": "lrd", "╩": "lru", "╬": "lrud", "╟": "udr", "╢": "udl"}
-    heavy = {"━": "lr", "┃": "ud", "┳": "lrd", "┻": "lru", "╋": "lrud", "┏": "rd", "┓": "ld", "┗": "ru", "┛": "lu"}
-    for chars, style in ((light, THIN), (double, DOUBLE), (heavy, HEAVY)):
-        for ch, arms in chars.items():
-            s[ch] = border(arms, style)
-    s["╂"] = Image.composite(border("ud", HEAVY), border("lr", HEAVY), border("ud", HEAVY))
-    s["┊"] = Image.new("L", (N, N))
-    for y in (1, 5, 9, 13):
-        ImageDraw.Draw(s["┊"]).rectangle((7.3 * SS, y * SS, 8.7 * SS, (y + 2) * SS), fill=140)
-    # blocks fill the cell exactly
-    s["█"] = box(0, 0, 16, 16)
-    for i, ch in enumerate("▏▎▍▌▋▊▉", 1):
-        s[ch] = box(0, 0, 2 * i, 16)
-    for i, ch in enumerate("▁▂▃▄▅▆▇", 1):
-        s[ch] = box(0, 16 - 2 * i, 16, 16)
-    s["▀"], s["▐"] = box(0, 0, 16, 8), box(8, 0, 16, 16)
-    s["░"], s["▒"], s["▓"] = box(0, 0, 16, 16, 40), box(0, 0, 16, 16, 90), box(0, 0, 16, 16, 170)
-    s["▮"] = box(3, 2, 13, 14)
-    s["▲"], s["▼"] = shape([(8, 3.5), (13.5, 12), (2.5, 12)]), shape([(8, 12.5), (13.5, 4), (2.5, 4)])
-    s["►"] = s["▶"] = shape([(12.5, 8), (4, 2.5), (4, 13.5)])
-    s["◄"] = s["◀"] = shape([(3.5, 8), (12, 2.5), (12, 13.5)])
-    right = [(2, 7), (8.6, 7), (8.6, 3), (14, 8), (8.6, 13), (8.6, 9), (2, 9)]
-    left = [(16 - x, y) for x, y in right]
-    s["➡"] = s["→"] = shape(right)
-    s["⬅"] = s["←"] = shape(left)
-    s["↑"] = s["⬆"] = shape([(y, x) for x, y in left])
-    s["↓"] = s["⬇"] = shape([(y, x) for x, y in right])
-    s["↯"] = shape([(9.5, 1.5), (3.5, 9), (7.5, 9), (6.3, 14.5), (12.5, 6.6), (8.4, 6.6)])
-    return {ord(k): v for k, v in s.items()}
-
-
-def main() -> int:
-    if len(sys.argv) != 2:
-        print(__doc__)
-        return 2
-    regular, bold = ({**letters(Path(sys.argv[1]), weight), **symbols()} for weight in (REGULAR, BOLD))
-    points = sorted(regular)
-    data = GLYPH_MAGIC + struct.pack(f"<I{len(points)}H", len(points), *points)
-    data += b"".join(im[c].resize((CELL, CELL), Image.BOX).tobytes() for c in points for im in (regular, bold))
-    GLYPHS.write_bytes(zlib.compress(data, 9))
-    print(f"{GLYPHS}: {len(points)} glyphs, {GLYPHS.stat().st_size} bytes")
-    return 0
+            table.append(draw(bits, chr(c), font, 0, base, "ls", size, round(wide * 64)))
+        big = {15: 16, 18: 20, 21: 24, 28: 30}[size]
+        font = ImageFont.truetype(str(Path(lucide) / "lucide.ttf"), big)
+        for c in icons:
+            table.append(draw(bits, c, font, 0, round(size * 1.25 / 2), "lm", size, big * 64))
+        heads.append((size, base))
+        tables.append(b"".join(table))
+    data = struct.pack("<III", LIMIT, len(chars) + 1 + len(icons), len(bits)) + b"".join(struct.pack("<HH", *h) for h in heads)
+    data += struct.pack(f"<{LIMIT}H", *index) + b"".join(tables) + bytes(bits)
+    OUT.write_bytes(zlib.compress(data, 9))
+    print(f"{len(chars)} characters, {len(icons)} icons, {len(data)} bytes, {OUT.stat().st_size} compressed")
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main(*sys.argv[1:3])

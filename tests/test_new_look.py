@@ -1,0 +1,150 @@
+"""Run with: python -m unittest discover -s tests"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+
+import build_language as bl  # noqa: E402
+import new_look as nl  # noqa: E402
+
+NRO_921 = os.environ.get("DBI_921_NRO")   # the DBI.nro of the DBIPatcher release
+
+
+def contrast(a: str, b: str) -> float:
+    def luminance(color):
+        parts = [v / 255 for v in bytes.fromhex(color)]
+        parts = [v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4 for v in parts]
+        return sum(w * v for w, v in zip((0.2126, 0.7152, 0.0722), parts))
+    low, high = sorted((luminance(a), luminance(b)))
+    return (high + 0.05) / (low + 0.05)
+
+
+def made(theme: str = "midnight") -> bytes:
+    return nl.assets(nl.load_theme(theme), "Crate", bl.menu_texts())
+
+
+class Parts(unittest.TestCase):
+    def test_text_is_readable(self):
+        self.assertIn("midnight", nl.themes())
+        for name in nl.themes():
+            t = nl.load_theme(name)
+            pairs = [(t[c], t[b]) for b in ("bg", "panel", "card", "select")
+                     for c in ("text", "red", "yellow", "green", "cyan", "blue", "magenta")]
+            pairs += [(t["muted"], t[b]) for b in ("bg", "panel", "card")]
+            pairs += [(t["on_accent"], t["accent"]), (t["select_text"], t["select"])]
+            for front, behind in pairs:
+                with self.subTest(theme=name, text=front, background=behind):
+                    self.assertGreaterEqual(contrast(front, behind), 4.5)
+
+    def test_menu_icons_match_the_translation(self):
+        texts = set(bl.load_language("en").values())
+        for text in nl.menu_icons():
+            with self.subTest(text=text):
+                self.assertTrue({text, text + "..."} & {t.strip() for t in texts})
+
+    def test_assets(self):
+        data = made()
+        index, bits, faces = struct.unpack_from("<III", data, 4)
+        self.assertEqual((data[:4], faces, index % 4, bits % 4), (b"UI01", 8, 0, 0))
+        for c in "AzЖяéệ…":
+            self.assertTrue(struct.unpack_from("<H", data, index + 2 * ord(c))[0], c)
+        self.assertLess(nl.ASSETS_AT + len(data), nl.MEMORY_AT)
+
+    def test_code_is_built_for_the_same_addresses(self):
+        script = (nl.UI / "ui.ld").read_text()
+        for address in (nl.CODE, nl.CODE_END, nl.ASSETS_AT, nl.MEMORY_AT, nl.MEMORY_AT + nl.MEMORY):
+            self.assertIn(f"{address:#x}", script)
+        code = (nl.UI / "ui.dat").read_bytes()
+        self.assertLessEqual(len(code), nl.CODE_END - nl.CODE)
+        for entry in range(7):
+            self.assertEqual(struct.unpack_from("<I", code, 4 * entry)[0] >> 26, 5)      # a jump
+
+    def test_tile(self):
+        icon = (nl.UI / "icon.jpg").read_bytes()
+        at = icon.index(b"\xff\xc0")                 # baseline; the homebrew menu cannot show other kinds
+        self.assertEqual(struct.unpack_from(">HH", icon, at + 5), (256, 256))
+
+    def test_name_and_tile_are_replaced(self):
+        nacp = bytearray(0x4000)
+        for language in (0, 1):
+            nacp[0x300 * language:0x300 * language + 3] = b"DBI"
+            nacp[0x300 * language + 0x200:0x300 * language + 0x203] = b"-me"
+        parts, body, head = (b"old", bytes(nacp), b"romfs"), b"", b"ASET\0\0\0\0"
+        for part in parts:
+            head += struct.pack("<QQ", 56 + len(body), len(part))
+            body += part
+        new = nl.rename(head + body, "Crate", b"new icon")
+        icon, meta, romfs = (new[o:o + n] for o, n in (struct.unpack_from("<QQ", new, 8 + 16 * i) for i in range(3)))
+        self.assertEqual((icon, romfs), (b"new icon", b"romfs"))
+        self.assertEqual((meta[:6], meta[0x200:0x203], meta[0x300:0x306]), (b"Crate\0", b"-me", b"Crate\0"))
+        self.assertEqual(meta[0x600:], bytes(nacp[0x600:]))
+
+    def test_other_files_are_rejected(self):
+        with self.assertRaises(nl.LookError):
+            nl.apply(bytes(0x1000000), nl.load_theme("midnight"), "Crate", {})
+
+
+@unittest.skipUnless(shutil.which("gcc"), "needs gcc")
+class Drawing(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.folder.cleanup)
+        cls.host = Path(cls.folder.name) / "ui_host"
+        cls.assets = Path(cls.folder.name) / "assets"
+        cls.assets.write_bytes(made())
+        subprocess.run(["gcc", "-O1", "-g", "-w", "-fsanitize=address,undefined", "-fno-sanitize-recover=all",
+                        "-o", cls.host, ROOT / "tests" / "ui_host.c"], check=True)
+
+    def run_host(self, *args) -> str:
+        done = subprocess.run([self.host, self.assets, *map(str, args)], capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr[:3000])
+        return done.stdout
+
+    def test_any_screen_is_drawn_without_memory_errors(self):
+        self.assertEqual(self.run_host("fuzz", 200), "ok\n")
+
+    def test_a_touch_goes_to_the_row_under_it(self):
+        rows = ["┌" + "─" * 78 + "┐", "│" + " " * 78 + "│", "│" + "Main menu".center(78) + "│", "│" + " " * 78 + "│",
+                "├" + "─" * 78 + "┤", "│" + " " * 78 + "│"]
+        rows += ["│ " + text.ljust(77) + "│" for text in ("Browse SD card", "Installed games", "Tools")]
+        rows += ["│" + " " * 78 + "│"] * (35 - len(rows)) + ["└" + "─" * 78 + "┘"]
+        grid = Path(self.folder.name) / "grid"
+        grid.write_bytes(b"".join(struct.pack("<4I", ord(c), 0xFFFFFF, 0 if y == 6 and 0 < x < 79 else 0x800000, 0)
+                                  for y, row in enumerate(rows) for x, c in enumerate(row)))
+        found = [int(self.run_host("touch", grid, 100, y).split()[1]) for y in (100, 144, 188)]
+        self.assertEqual(found, [6, 7, 8])
+
+
+@unittest.skipUnless(NRO_921, "set DBI_921_NRO")
+class RealFile(unittest.TestCase):
+    def test_only_the_planned_places_change(self):
+        old = Path(NRO_921).read_bytes()
+        new = nl.apply(old, nl.load_theme("midnight"), "Crate", bl.menu_texts())
+        size, new_size = (struct.unpack_from("<I", d, 0x18)[0] for d in (old, new))
+        places = {a for a in range(0, nl.RODATA_END, 4) if old[a:a + 4] != new[a:a + 4] and not nl.CODE <= a < nl.CODE_END}
+        self.assertLess(max(places), 0x67D000)
+        self.assertEqual(len({a for a in places if a >= 0x80}), 23 + len(nl.VIEWER))
+        self.assertEqual(old[nl.RODATA_END:size], new[nl.RODATA_END:size])             # DBI's data
+        self.assertFalse(any(new[size:nl.IMAGE_END]))
+        self.assertEqual(old[nl.FONT:nl.FONT + nl.FONT_SIZE], new[nl.FONT_AT:nl.FONT_AT + nl.FONT_SIZE])
+        text, ro, data = (struct.unpack_from("<II", new, 0x20 + 8 * i) for i in range(3))
+        self.assertEqual((text[0], text[1], ro[0] + ro[1], data[0] + data[1]), (0, ro[0], data[0], new_size))
+        self.assertFalse(any(v % 0x1000 for v in text + ro + data))
+        self.assertEqual(new[new_size:new_size + 4], b"ASET")
+        with self.assertRaises(nl.LookError):
+            nl.apply(new, nl.load_theme("midnight"), "Crate", {})
+
+
+if __name__ == "__main__":
+    unittest.main()
