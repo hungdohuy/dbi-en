@@ -3,10 +3,12 @@
 
     python tools/build_language.py --nro DBI.nro              # English
     python tools/build_language.py --nro DBI.nro --lang en xx # several languages
+    python tools/build_language.py --nro DBI.nro --theme midnight   # with a new look (DBI 921)
     python tools/build_language.py --lang en                  # only translation.bin
 
 Every translations/<lang>.csv is a language. The output is one folder per language that
-mirrors the SD card: <out>/<lang>/switch/DBI/{DBI.nro,translation.bin}.
+mirrors the SD card: <out>/<lang>/switch/DBI/{DBI.nro,translation.bin}. With a new look it
+is an app of its own, beside DBI: <out>/<lang>/switch/Crate/{Crate.nro,translation.bin}.
 
 DBI.nro is the same for every language: it is the official program with a loader that reads
 sdmc:/switch/DBI/translation.bin. Without that file it runs in Russian as before.
@@ -16,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import re
 import struct
 import sys
@@ -23,6 +26,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TRANSLATIONS = ROOT / "translations"
+THEMES = ROOT / "themes"
+NAME = "Crate"                      # the app with the new look
+# DBI 921 is only published already patched for translation, in the DBIPatcher release
+PATCHED = {"c69e4fde1b26c7a1e520da31d3562ad5f10cf14af7ed29ee7f4adf5c838a2f85": "921"}
 FALLBACK = "en"   # strings a language does not have yet are shown in English, not Russian
 
 MAGIC = b"DBITRNS\x00"
@@ -159,20 +166,63 @@ def build_table(pairs: dict[str, str]) -> bytes:
 
 # --- command line ---------------------------------------------------------------------------
 
-def build(lang: str, nro: Path | None, out: Path) -> Path:
+def renamed(pairs: dict[str, str], name: str) -> dict[str, str]:
+    """The app with the new look calls itself by its name. An update still brings DBI."""
+    def replace(match: re.Match) -> str:
+        return name + (match[1] or "")[max(0, len(name) - 3):]            # keep the columns behind it
+    return {o: t if re.search("бнов|перезапуск|ПОДПИСЬ", o) else re.sub(r"(?<![\w/.:])DBI(?![\w/:]|\.\w)( {8,})?", replace, t)
+            for o, t in pairs.items()}
+
+
+def menu_texts(name: str = NAME) -> dict[str, str]:
+    """Text in any of the languages -> icon, for the new look."""
+    from new_look import menu_icons
+    english, named = load_language(FALLBACK), {}
+    for lang in languages():
+        pairs = renamed(with_fallback(lang)[0], name)
+        for text, icon in menu_icons().items():
+            for found in [text] + [pairs[o] for o, t in english.items() if t == text]:
+                named.setdefault(found.strip(), icon)
+                named.setdefault(found.strip() + "...", icon)
+    return named
+
+
+def patch(nro: Path, output: Path, theme: str | None, name: str) -> str:
+    """Write the patched DBI.nro and return its version."""
+    from patch_dbi import patch_dbi   # needs the packages in requirements.txt
+    from dbi_translate import PatchError
+    from new_look import LookError, apply, load_theme
+    try:
+        data = nro.read_bytes()
+        look = load_theme(theme) if theme else None
+        version = PATCHED.get(hashlib.sha256(data).hexdigest())
+        if not version:
+            version = patch_dbi(nro, output)
+            data = output.read_bytes()
+        output.write_bytes(apply(data, look, name, menu_texts(name)) if look else data)
+        return version
+    except (PatchError, LookError, RuntimeError, ValueError) as err:
+        output.unlink(missing_ok=True)
+        raise BuildError(str(err)) from err
+
+
+def build(lang: str, nro: Path | None, out: Path, theme: str | None = None, name: str = NAME) -> Path:
     """Write one language and return its folder."""
     pairs, borrowed = with_fallback(lang)
+    app = "DBI"
+    if theme:
+        from new_look import LookError, folder as folder_of
+        try:
+            app = folder_of(name)
+        except LookError as err:
+            raise BuildError(str(err)) from err
+        pairs = renamed(pairs, name)
     table = build_table(pairs)
-    folder = out / lang / "switch" / "DBI"
+    folder = out / lang / "switch" / app
     folder.mkdir(parents=True, exist_ok=True)
     if nro:
-        from patch_dbi import patch_dbi   # needs the packages in requirements.txt
-        from dbi_translate import PatchError
-        try:
-            version = patch_dbi(nro, folder / "DBI.nro")
-        except (PatchError, RuntimeError) as err:
-            raise BuildError(str(err)) from err
-        print(f"{lang}: patched DBI {version}")
+        version = patch(nro, folder / f"{app}.nro", theme, name)
+        print(f"{lang}: patched DBI {version}" + (f", theme {theme}" if theme else ""))
     (folder / "translation.bin").write_bytes(table)
     print(f"{lang}: {len(pairs)} strings" + (f", {borrowed} of them not translated yet (English)" if borrowed else ""))
     return folder
@@ -184,10 +234,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--lang", nargs="+", default=[FALLBACK], metavar="LANG",
                         help=f"languages to build (default: {FALLBACK}); available: {', '.join(languages())}")
     parser.add_argument("--out", type=Path, default=ROOT / "dist", help="output folder (default: dist)")
+    parser.add_argument("--theme", choices=sorted(p.stem for p in THEMES.glob("*.json")),
+                        help="new look for DBI 921, with these colours; without it DBI keeps its own")
+    parser.add_argument("--name", default=NAME, help=f"name and folder of the app with the new look (default: {NAME})")
     args = parser.parse_args(argv)
+    if args.theme and not args.nro:
+        parser.error("--theme changes DBI.nro, so it needs --nro")
     try:
         for lang in args.lang:
-            print(f"Copy the contents of {build(lang, args.nro, args.out).parents[1]} to the root of the SD card")
+            print(f"Copy the contents of {build(lang, args.nro, args.out, args.theme, args.name).parents[1]} to the root of the SD card")
     except ImportError as err:
         print(f"error: {err}; run: python -m pip install -r requirements.txt", file=sys.stderr)
         return 1

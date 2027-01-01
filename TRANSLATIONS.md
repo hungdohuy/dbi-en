@@ -17,8 +17,11 @@ the second one to `translation.bin`). Use both files from the same release.
 You need [Python](https://www.python.org/downloads/) 3.10 or newer.
 
 1. Download the official `DBI.nro` from the
-   [DBI releases](https://github.com/rashevskyv/dbi/releases). Versions 905, 912,
-   920 and 921 are supported; any other file is rejected.
+   [DBI releases](https://github.com/rashevskyv/dbi/releases) (it is inside
+   `latest.zip`). The tool accepts only the untouched files of versions 905, 912,
+   920 and 921. The newest one published there is 912; DBIPatcher releases 921
+   already patched, so for 921 use its `DBI.nro` and build only `translation.bin`
+   by leaving out `--nro`.
 2. In the folder of this repository run:
 
    ```
@@ -34,6 +37,48 @@ You need [Python](https://www.python.org/downloads/) 3.10 or newer.
    another copy of DBI was started.
 
 To go back to Russian, delete `translation.bin`.
+
+### New look (DBI 921)
+
+`--theme` makes **Crate**, an app beside DBI with the same functions and buttons and
+another user interface: large rows with icons, floating menus, switches, a clean font
+and its own home menu tile. Start from the `DBI.nro` of the DBIPatcher 921 release:
+
+```
+python tools/build_language.py --nro path/to/DBI.nro --theme midnight
+```
+
+| `midnight` | `daylight` |
+| --- | --- |
+| ![Main menu](themes/midnight-menu.png) | ![Main menu](themes/daylight-menu.png) |
+| ![File actions](themes/midnight-files.png) | ![File actions](themes/daylight-files.png) |
+
+- The result is `/switch/Crate/Crate.nro` with its own `translation.bin`. Settings,
+  save backups, dumps and logs are in `/switch/Crate` too; DBI and its folder are not
+  used. To see DBI's save backups in Crate, set `SavesFolder=sdmc:/switch/DBI/saves/`
+  in `/switch/Crate/dbi.config`.
+- Install over Wi-Fi: open "Start FTP server..." > "Install games (SD Card)". The page shows
+  the address of the console and the command for a computer in the same network:
+  `curl -g -T game.nsp ftp://192.168.1.50:5000/` (`-g` because of the `[]` in many file names).
+  This is DBI's own server; the command works with DBI too.
+- "Update DBI" in Crate brings the original DBI, not a new Crate. Do not use it there.
+- `--name "My name"` gives the app another name and folder. The tile is `ui/icon.jpg` (256 x 256,
+  baseline JPEG; its drawing is `ui/icon.svg`).
+- "applet" beside the name means that DBI was started with little memory. DBI
+  itself shows that with a blue background instead of a black one.
+- Lists have fewer rows than before because the text is larger.
+- Chinese, Japanese, Korean and the button icons keep DBI's own pixel font.
+- To make a theme, copy a file in `themes/` and change its colours.
+- The icon of a menu entry is in `ui/icons.csv`, by its English text. After adding a
+  language, build `DBI.nro` again so that its menus have icons too.
+- To remove it, delete `/switch/Crate`.
+
+How it works: DBI draws every screen as a grid of text. `ui/ui.c` reads that grid
+and draws the new page. `tools/new_look.py` puts it into the file and lists every
+place that it changes. After a change in `ui.c` run `ui/build.sh` (needs clang and
+lld). The letters are [Inter](ui/LICENSE-Inter.txt) (OFL), the icons are
+[Lucide](ui/LICENSE-Lucide.txt) (ISC); `tools/make_glyphs.py` draws both into
+`ui/glyphs.dat`.
 
 ### Add or change a language
 
@@ -58,10 +103,14 @@ categories, with and without their number. They are added to the language of the
 same code. New names that a server sends later stay in Russian until they are
 added, and so does any text inside images.
 
-Tests: `python -m unittest discover -s tests`
+Tests: `python -m unittest discover -s tests` (set `DBI_921_NRO` to the
+DBIPatcher `DBI.nro` to also check the theme patch on the real file)
 
 ### Where this comes from
 
+- `themes/glyphs.dat` has the letters of [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono)
+  (SIL Open Font License, `themes/OFL.txt`), widened to DBI's square cells by
+  `tools/make_glyphs.py`.
 - `vendor/dbi_translate/` is [0xroast/dbi-translate](https://github.com/0xroast/dbi-translate)
   (MIT) with the changes made in [DBIPatcher](https://github.com/rashevskyv/DBIPatcher).
   See its `LICENSE` and `NOTICE`.

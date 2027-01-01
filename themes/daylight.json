@@ -1,0 +1,18 @@
+{
+  "bg": "F4F6FB",
+  "panel": "FFFFFF",
+  "card": "FFFFFF",
+  "line": "D3DAE8",
+  "text": "1A2133",
+  "muted": "5D677C",
+  "accent": "3D5AFE",
+  "on_accent": "FFFFFF",
+  "select": "DDE5FF",
+  "select_text": "1A2133",
+  "red": "B82015",
+  "yellow": "8A5A00",
+  "green": "08703F",
+  "cyan": "0B6B84",
+  "blue": "1D4ED8",
+  "magenta": "8E24AA"
+}
