@@ -57,6 +57,10 @@ python tools/build_language.py --nro path/to/DBI.nro --theme midnight
   save backups, dumps and logs are in `/switch/Crate` too; DBI and its folder are not
   used. To see DBI's save backups in Crate, set `SavesFolder=sdmc:/switch/DBI/saves/`
   in `/switch/Crate/dbi.config`.
+- Install over Wi-Fi: open "Start FTP server..." > "Install games (SD Card)". The page shows
+  the address of the console and the command for a computer in the same network:
+  `curl -g -T game.nsp ftp://192.168.1.50:5000/` (`-g` because of the `[]` in many file names).
+  This is DBI's own server; the command works with DBI too.
 - "Update DBI" in Crate brings the original DBI, not a new Crate. Do not use it there.
 - `--name "My name"` gives the app another name and folder. The tile is `ui/icon.jpg` (256 x 256,
   baseline JPEG; its drawing is `ui/icon.svg`).

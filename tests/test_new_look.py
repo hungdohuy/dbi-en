@@ -137,6 +137,39 @@ class Drawing(unittest.TestCase):
         self.assertEqual(found, [6, 7, 8])
 
 
+    def test_the_page_of_the_ftp_server(self):
+        # a QR code, or at least its corners; DBI writes the address above it, which then moves out of the list
+        n, address = 25, "ftp://192.168.100.150:5000/"
+        def dark(x, y):
+            i, j = min(x, n - 1 - x), min(y, n - 1 - y)
+            ring = min(i, j, 6 - max(i, j))
+            return ring in (0, 2, 3) if i < 8 and j < 8 and not (x > 12 and y > 12) else (x * 7 + y * 3) % 5 < 2
+        def page(lines):
+            rows = ["┌" + "─" * 78 + "┐", "", "FTP server (press B to stop)".center(78), "", "├" + "─" * 78 + "┤"] + lines
+            rows = [r if r[:1] in "┌├" and r else "│" + r.ljust(78) + "│" for r in rows + [""] * (35 - len(rows))] + ["└" + "─" * 78 + "┘"]
+            return b"".join(struct.pack("<4I", ord(c), 0xFFFFFF, 0x800000, 0) for row in rows for c in row)
+        code = [" " * 9 + "".join("█" if dark(x, y) else " " for x in range(n)) for y in range(n)]
+        files = [Path(self.folder.name) / name for name in ("first", "second", "third", "shot")]
+        files[0].write_bytes(page(["FTP server address: " + address, "", "", " " * 10 + "Install games (SD Card)"]))
+        files[1].write_bytes(page(["", " " * 10 + "Install games (SD Card)", ""] + code))
+        self.assertEqual(self.run_host("server", files[3], *files[:2]), address + "\n")
+        shot, size = files[3].read_bytes(), 460 // (n + 8)
+        def pixel(x, y):
+            return shot[4 * (y * 1280 + x):][:3]
+        for y in range(-4, n + 4):                       # square dots, dark on white, with an empty edge around them
+            for x in range(-4, n + 4):
+                inside = 0 <= x < n and 0 <= y < n
+                want = b"\0\0\0" if inside and dark(x, y) else b"\xff\xff\xff"
+                place = 48 + (x + 4) * size + size // 2, 92 + (y + 4) * size + size // 2
+                self.assertEqual(pixel(*place), want, (x, y))
+        # the list of received files pushes the code up: what is left of it goes away
+        files[2].write_bytes(page(code[9:] + ["game.nca : [OK]", "Game installation completed"]))
+        white = b"\xff\xff\xff\0" * 20
+        self.assertIn(white, shot)
+        self.run_host("server", files[3], *files[:3])
+        self.assertNotIn(white, files[3].read_bytes())
+
+
 @unittest.skipUnless(NRO_921, "set DBI_921_NRO")
 class RealFile(unittest.TestCase):
     def test_only_the_planned_places_change(self):

@@ -49,6 +49,8 @@ static struct {
     Hit hit[MAXROWS * 4];
     Row row[MAXROWS];
     u8 imgcell[MAXROWS + 1][COLS];
+    char word[64], url[64]; int nword, lastx, lasty;                                    /* the word that DBI writes now, and its last web address */
+    Cell title[COLS]; int server, codec, coden;                                         /* title and QR code of the page of DBI's server */
     u32 image[SW * SH];
 } S;
 #define MAGIC 0x3169754943524544ul
@@ -485,6 +487,86 @@ static int hints(const Cell *l, int row, int x, int yc, int draw, int f) {      
 /* ---- the page ---------------------------------------------------------------- */
 static int bar_row(const Cell *l) { u32 a = l[0].ch, b = l[COLS - 1].ch; return (a == 0x251c || a == 0x2560) && (b == 0x2524 || b == 0x2563); }
 
+/* ---- the page of DBI's own FTP or HTTP server ---------------------------------- */
+typedef struct { int r, c, n; } Code;
+static int dark(const Cell *g, int r, int c) { return r >= 0 && r < S.rows && c >= 0 && c < COLS && g[r * COLS + c].ch == 0x2588; }
+static int finder(const Cell *g, int r, int c) {                                        /* the square in three corners of a QR code */
+    for (int j = 0; j < 7; j++) for (int i = 0; i < 7; i++) {
+        int ring = min(min(i, j), 6 - max(i, j));
+        if (dark(g, r + j, c + i) != (ring != 1)) return 0;
+    }
+    return 1;
+}
+static int find_code(const Cell *g, int r0, int r1, Code *q) {                          /* exactly one */
+    int found = 0;
+    for (int r = r0; r + 21 <= r1; r++) for (int c = 1; c + 21 < COLS; c++) if (finder(g, r, c))
+        for (int n = 21; n <= 45 && r + n <= r1 && c + n < COLS; n += 4)
+            if (finder(g, r, c + n - 7) && finder(g, r + n - 7, c)) { *q = (Code){r, c, n}; found++; break; }
+    return found == 1;
+}
+static int trimmed(const Cell *l, int *a, int *b) {
+    while (*a < *b && is_blank(l[*a].ch)) ++*a;
+    while (*b > *a && is_blank(l[*b - 1].ch)) --*b;
+    return *b > *a;
+}
+static int draw_step(const char *n, const char *s, int x, int y) {
+    rounded(x, y - 14, 28, 28, 14, T.line, 256); draw_text(n, x + 14 - text_width(n, F15B) / 2, y, F15B, T.accent);
+    draw_text(s, x + 42, y, F18, T.text);
+    return y + 42;
+}
+static int draw_command(int x, int y, int room) {                                        /* returns its height */
+    static const char send[] = "curl -g -T game.nsp ";
+    int f = F21;
+    while (f > F15 && text_width(send, f) + text_width(S.url, f) + 40 > room) f--;
+    rounded(x, y, room, 56, 12, T.card, 256);
+    draw_text(S.url, draw_text(send, x + 20, y + 28, f, T.text), y + 28, f, T.text);
+    return 56;
+}
+static int same_text(const Cell *a, const Cell *b) { for (int i = 0; i < COLS; i++) if (a[i].ch != b[i].ch) return 0; return 1; }
+static int has_address(const Cell *l) { for (int c = 1; c + 2 < COLS; c++) if (l[c].ch == ':' && l[c + 1].ch == '/' && l[c + 2].ch == '/') return 1; return 0; }
+
+/* DBI's list has less room here than in DBI itself, and the address above the code moves out of it.
+   1: the page is drawn; 2: files came in, only the top is drawn and S.page has their list */
+static int draw_server(const Cell *g, int r0, int r1, int top, int bottom) {
+    Code q; int title = 0, ta = 0, tb = 0, more = 0, full = S.url[0] && find_code(g, r0, r1, &q), ftp = S.url[0] == 'f';
+    if (full) { S.server = 1; S.codec = q.c; S.coden = q.n; memcpy(S.title, g + 2 * COLS, sizeof S.title); }
+    else if (!S.server || !same_text(S.title, g + 2 * COLS)) return 0;
+    for (int r = r0; full && r < r1; r++) for (int side = 0; side < 2; side++) {
+        int in = r >= q.r && r < q.r + q.n, a = side ? q.c + q.n : 1, b = side || !in ? COLS - 1 : q.c;
+        if ((side && !in) || !trimmed(g + r * COLS, &a, &b) || (r < q.r && has_address(g + r * COLS))) continue;
+        if (r == q.r - 1 || r == q.r - 2) title = r, ta = a, tb = b; else more = 1;
+    }
+    if (!full || more) {                                                                 /* without the code, or what is left of it */
+        int r = r0, to = r0;
+        for (; r < r1; r++) {
+            const Cell *l = g + r * COLS; int code = 1;
+            for (int c = 1; c < COLS - 1; c++) if (!is_blank(l[c].ch) && !(l[c].ch == 0x2588 && c >= S.codec && c < S.codec + S.coden)) code = 0;
+            if (!code && !(full && r == title) && !(has_address(l) && r < r0 + 3)) break;
+        }
+        if (g != S.page) memcpy(S.page, g, S.rows * COLS * sizeof(Cell));
+        for (; r < r1; r++) memcpy(S.page + to++ * COLS, g + r * COLS, COLS * sizeof(Cell));
+        for (; to < r1; to++) for (int c = 1; c < COLS - 1; c++) S.page[to * COLS + c].ch = 32;
+        if (ftp) draw_command(40, top + 14, SW - 80); else draw_text(S.url, 48, top + 42, F21B, T.text);
+        return 2;
+    }
+    int m = min(460, bottom - top - 48) / (q.n + 8), size = m * (q.n + 8), x = 48, y = top + 28;
+    rounded(x, y, size, size, 16, 0xffffff, 256);                                       /* dark on white, as phones expect it */
+    for (int j = 0; j < q.n; j++) for (int i = 0; i < q.n; i++) if (dark(g, q.r + j, q.c + i)) fill(x + (i + 4) * m, y + (j + 4) * m, m, m, 0, 256);
+    x += size + 48; y += 14;
+    int room = SW - 40 - x;
+    if (title) { draw_cells(g + title * COLS + ta, tb - ta, x, y, F21B, room, T.accent); y += 52; }
+    draw_text("Address", x, y, F18, T.muted); y += 36;
+    draw_text(S.url, x, y, text_width(S.url, F28B) > room ? F21B : F28B, T.text); y += 62;
+    if (ftp) {
+        draw_text("Send a file from a computer in this network", x, y, F18, T.muted); y += 44;
+        y = draw_step("1", "Open Terminal on the computer", x, y);
+        y = draw_step("2", "Type this, but drag your file in where it says game.nsp:", x, y) - 14;
+        y += draw_command(x, y, room) + 32;
+        draw_step("3", "Press Return and keep this page open until it is done", x, y);
+    } else draw_text("Open it in the browser of a computer or phone in this network", x, y, F18, T.muted);
+    return 1;
+}
+
 static void draw_page(const Cell *g) {
     int rows = S.rows, foot = -1, top = 64, x;
     const Cell *l = g + 2 * COLS, *st = g + (rows - 1) * COLS;
@@ -539,6 +621,9 @@ static void draw_page(const Cell *g) {
     }
     /* contents */
     int r0 = 5, r1 = foot >= 0 ? foot : rows - 1, np = 0; Box p[4];
+    int server = draw_server(g, r0, r1, top, bottom);
+    if (server == 1) return;
+    if (server == 2) g = S.page, top += 70;
     for (int r = r0; r < min(r0 + 4, r1) && np < 4; r++) for (int c = 1; c < COLS - 1 && np < 4; c++)
         if (find_box(g, c, r, r1 - 1, &p[np]) && (p[np].y1 - p[np].y0) * 10 >= (r1 - r0) * 6) c = p[np++].x1;
     int base = r0;
@@ -709,10 +794,24 @@ void ui_draw(const Cell *g, int cols, int rows, u32 *fb, int stride, const u8 *f
 /* ---- entry points, called from DBI ------------------------------------------- */
 #define AT(p, o, t) (*(t *)((u8 *)(p) + (o)))
 
+/* keep the last address that DBI wrote, for draw_server */
+static void read_address(const Cell *g, int x, int y) {
+    u32 c = g[y * COLS + x].ch; int i = 0;
+    if (x != S.lastx + 1 || y != S.lasty) S.nword = 0;
+    S.lastx = x; S.lasty = y;
+    if (c <= 32 || c >= 127) { S.nword = 0; return; }
+    if (S.nword >= (int)sizeof S.word - 1) return;
+    S.word[S.nword++] = c; S.word[S.nword] = 0;
+    while (S.word[i] && !(S.word[i] == ':' && S.word[i + 1] == '/' && S.word[i + 2] == '/')) i++;
+    if (i && S.word[i]) memcpy(S.url, S.word, sizeof S.url);
+}
+
 /* in place of the drawing of one cell: text over a picture removes it there */
 void ui_cell(void *con, unsigned x, unsigned y) {
-    (void)con; x &= 255; y &= 255;
-    if (S.magic != MAGIC || !S.nimg || x >= COLS || y >= MAXROWS) return;
+    x &= 255; y &= 255;
+    setup();
+    if (con && AT(con, 0x1c4, int) == COLS && x < COLS && y < (unsigned)min(AT(con, 0x1c8, int), MAXROWS)) read_address(AT(con, 0x1d8, const Cell *), x, y);
+    if (!S.nimg || x >= COLS || y >= MAXROWS) return;
     for (int r = y, last = r == S.rows - 1 ? MAXROWS - 1 : r; r <= last; r++) if (S.imgcell[r][x]) { S.imgcell[r][x] = 0; S.nimg--; }     /* DBI has no rows below its last one */
 }
 /* in place of the drawing of a picture: 3 bytes per pixel, 4 bytes per pixel, one colour */

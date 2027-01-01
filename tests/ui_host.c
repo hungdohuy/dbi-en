@@ -1,5 +1,6 @@
 /* Run ui/ui.c on a PC. ui_host ASSETS shot GRID OUT.rgbx [GRID ...]: draw recorded screens
    ui_host ASSETS touch GRID X Y: where a touch goes
+   ui_host ASSETS server OUT.rgbx GRID GRID...: DBI writes the first screen, then shows the others
    ui_host ASSETS fuzz COUNT: random screens, pictures and touches; meant for -fsanitize=address,undefined */
 #define UI_HOST
 #include <stdio.h>
@@ -32,6 +33,19 @@ int main(int argc, char **argv) {
         printf("%u %u\n", x / 16, y / 16);
         return 0;
     }
+    if (!strcmp(argv[2], "server")) {
+        static u64 con[100];
+        for (int i = 4; i < argc; i++) {
+            Cell g[COLS * 45]; f = fopen(argv[i], "rb");
+            int rows = fread(g, sizeof(Cell) * COLS, 45, f); fclose(f);
+            *(int *)((u8 *)con + 0x1c4) = COLS; *(int *)((u8 *)con + 0x1c8) = rows; con[0x1d8 / 8] = (u64)g;
+            if (i == 4) for (int y = 0; y < rows; y++) for (int x = 0; x < COLS; x++) ui_cell(con, x, y);
+            else ui_draw(g, COLS, rows, fb, SW, font);
+        }
+        f = fopen(argv[3], "wb"); fwrite(fb, 4, SW * SH, f); fclose(f);
+        printf("%s\n", S.url);
+        return 0;
+    }
     static const u32 chars[] = {'A', '.', '[', ']', '|', '<', '>', ' ', ' ', ' ', ':', '=', '-', '(', ')', '+', '7', 0, 0x2500, 0x2502, 0x250c, 0x2510, 0x2514, 0x2518, 0x251c, 0x2524,
         0x2550, 0x2551, 0x2554, 0x2557, 0x255a, 0x255d, 0x2560, 0x2563, 0x2588, 0x2590, 0x25b2, 0x25ae, 0x25bc, 0xe000, 0x3042, 0x416, 0xffff, 0x1f600, 0xffffffff};
     static const u32 colours[] = {0x800000, 0x6b680d, 0xffffff, 0, 0xc0c0c0, 0x0000ff, 0xffff00, 0x123456};
@@ -47,6 +61,14 @@ int main(int argc, char **argv) {
                 if (x == x0 || x == x1) c->ch = d ? 0x2551 : 0x2502;
                 if (y == y0 || y == y1) c->ch = x == x0 ? (y == y0 ? (d ? 0x2554 : 0x250c) : d ? 0x255a : 0x2514) : x == x1 ? (y == y0 ? (d ? 0x2557 : 0x2510) : d ? 0x255d : 0x2518) : d ? 0x2550 : 0x2500;
             }
+        }
+        if (!rnd(4)) {                                                                 /* something like a QR code, now and then a real one */
+            int n = 21 + 4 * rnd(3), r = rnd(rows), c = rnd(COLS);
+            for (int y = 0; y < n && r + y < rows; y++) for (int x = 0; x < n && c + x < COLS; x++) {
+                int i = min(x, n - 1 - x), j = min(y, n - 1 - y), corner = i < 8 && j < 8 && !(x > n / 2 && y > n / 2), ring = min(min(i, j), 6 - max(i, j));
+                g[(r + y) * COLS + c + x].ch = (corner ? ring >= 0 && ring != 1 : rnd(2)) ? 0x2588 : ' ';
+            }
+            strcpy(S.url, rnd(2) ? "ftp://255.255.255.255:65535/" : "http://1.2.3.4:5/");
         }
         for (int k = rnd(3); k > 0; k--) {
             int w = 1 + rnd(300), h = 1 + rnd(300); u8 *p = calloc(w * h, 3);

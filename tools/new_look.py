@@ -9,6 +9,7 @@ that grid and draws a modern page from it. This module puts it into the DBI file
 - the functions of DBI which draw a cell or a picture, turn the screen around and show it
   are redirected; touches are translated back to DBI's grid
 - DBI gets 36 rows instead of 45, so that its lists fit larger text
+- the page of the FTP and HTTP server is drawn anew, because its address no longer fits there
 - the result is an app of its own: DBI keeps its settings where it was started, and the
   few folders with a fixed place are moved from /switch/DBI to the folder of the new app
 """
